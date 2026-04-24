@@ -1,0 +1,2077 @@
+<roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://www.roblox.com/roblox.xsd" version="4">
+	<Meta name="ExplicitAutoJoints">true</Meta>
+	<External>null</External>
+	<External>nil</External>
+	<Item class="Folder" referent="RBX990E26344F3544DDBCE1DAC1383A2597">
+		<Properties>
+			<BinaryString name="AttributesSerialize"></BinaryString>
+			<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+			<bool name="DefinesCapabilities">false</bool>
+			<string name="Name">Main</string>
+			<int64 name="SourceAssetId">-1</int64>
+			<BinaryString name="Tags"></BinaryString>
+		</Properties>
+		<Item class="Folder" referent="RBX0E75FF3AF759498580AC3CC72BA61CEE">
+			<Properties>
+				<BinaryString name="AttributesSerialize"></BinaryString>
+				<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+				<bool name="DefinesCapabilities">false</bool>
+				<string name="Name">Data</string>
+				<int64 name="SourceAssetId">-1</int64>
+				<BinaryString name="Tags"></BinaryString>
+			</Properties>
+			<Item class="Script" referent="RBX644D3A401CE6434BB009C695B7B663AA">
+				<Properties>
+					<ProtectedString name="Source"><![CDATA[local ServerScriptService = game:GetService("ServerScriptService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Players = game:GetService("Players")
+
+local CmdrService = require(ServerScriptService.Services.CmdrService)
+
+local CONFIG = {
+	COMMAND_GROUPS = {"DefaultAdmin", "DefaultUtil", "DefaultDebug", "CustomAdmin"},
+	WELCOME_MESSAGE = "🎯 Admin access granted! Press F2 and type 'help' to get started.",
+	WELCOME_COLOR = Color3.fromRGB(85, 255, 127),
+	STARTUP_DELAY = 1
+}
+
+local cmdrService: CmdrService.CmdrServiceType
+
+local function sendWelcomeMessage(player: Player)
+	task.spawn(function()
+		task.wait(2)
+
+		if not player.Parent then return end
+
+		local success, _ = pcall(function()
+			local cmdr = cmdrService:GetCmdr()
+			if cmdr and cmdr.RemoteEvent then
+				cmdr.RemoteEvent:FireClient(player, "AddLine", CONFIG.WELCOME_MESSAGE, CONFIG.WELCOME_COLOR)
+			end
+		end)
+	end)
+end
+
+local function onPlayerJoined(player: Player)
+	local isAuthorized = cmdrService:IsAuthorized(player)
+
+	if isAuthorized then
+		sendWelcomeMessage(player)
+	end
+end
+
+local function setupPlayerEvents()
+	Players.PlayerAdded:Connect(onPlayerJoined)
+
+	for _, player in ipairs(Players:GetPlayers()) do
+		task.spawn(onPlayerJoined, player)
+	end
+end
+
+local function waitForRequiredDependencies()
+	local function waitFor(childParent, childName)
+		local obj = childParent:WaitForChild(childName, 30)
+		if not obj then
+			return false
+		end
+		return true
+	end
+
+	if not waitFor(ReplicatedStorage, "Datas") then return false end
+	if not waitFor(ReplicatedStorage.Datas, "Animals") then return false end
+	if not waitFor(ReplicatedStorage.Datas, "Mutations") then return false end
+
+	if not waitFor(ServerScriptService.Services, "DataManagment") then return false end
+
+	return true
+end
+
+local function initializeCmdr()
+	if not waitForRequiredDependencies() then
+		return false
+	end
+
+	cmdrService = CmdrService.new()
+	cmdrService:Initialize()
+	cmdrService:SetWebhookUrl("")
+	cmdrService:RegisterDefaultCommands(CONFIG.COMMAND_GROUPS)
+	cmdrService:RegisterCustomTypes()
+	cmdrService:RegisterCustomCommands()
+
+	return true
+end
+
+local function main()
+	task.wait(CONFIG.STARTUP_DELAY)
+
+	if not initializeCmdr() then
+	end
+
+	setupPlayerEvents()
+
+	_G.CmdrService = cmdrService
+end
+
+main()]]></ProtectedString>
+					<bool name="Disabled">false</bool>
+					<Content name="LinkedSource"><null></null></Content>
+					<token name="RunContext">0</token>
+					<string name="ScriptGuid">{3A2715F8-8D43-4EAD-B2FF-613225BF5C98}</string>
+					<BinaryString name="AttributesSerialize"></BinaryString>
+					<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+					<bool name="DefinesCapabilities">false</bool>
+					<string name="Name">CmdrSetup</string>
+					<int64 name="SourceAssetId">-1</int64>
+					<BinaryString name="Tags"></BinaryString>
+				</Properties>
+			</Item>
+			<Item class="Script" referent="RBX7A1E12018D7A4D22A4AFD2DCD92A8960">
+				<Properties>
+					<ProtectedString name="Source"><![CDATA[local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local DataStoreModule = require(game.ServerScriptService.Services.DataManagment)
+local Plots = require(game.ServerScriptService.Services.Plots)
+local Playersmodule = require(game.ServerScriptService.Services.Players)
+local TutorialService = require(game.ServerScriptService.Services.TutorialService)
+local Tips = require(game.ServerScriptService.Services.Tips)
+
+local Players = game:GetService("Players")
+
+local InitializingPlayers = {}
+
+local function initializePlayer(player: Player)
+	if InitializingPlayers[player] then
+		return
+	end
+
+
+	InitializingPlayers[player] = true
+
+	task.spawn(function()
+		local success, profile = pcall(function()
+			return DataStoreModule.loadProfile(player)
+		end)
+
+		if not success then
+			InitializingPlayers[player] = nil
+			player:Kick("Failed to load your data. Please rejoin the game.")
+			return
+		end
+
+		if not profile then
+			InitializingPlayers[player] = nil
+			return
+		end
+
+		local dataReady = DataStoreModule.waitForData(player, 30)
+		if not dataReady then
+			InitializingPlayers[player] = nil
+			player:Kick("Data loading timeout. Please rejoin the game.")
+			return
+		end
+
+		
+		local plotSuccess = pcall(function()
+			Plots.CreatePlot(player)
+		end)
+
+
+		local Tips = pcall(function()
+			Tips.new(Plots)
+		end)
+
+
+		if  not plotSuccess then
+			warn("Error initializing systems for " .. player.Name)
+			InitializingPlayers[player] = nil
+			player:Kick("Failed to initialize game systems. Please rejoin.")
+			return
+		end
+		InitializingPlayers[player] = nil
+		ReplicatedStorage:SetAttribute("ServerReady", true)
+	end)
+end
+
+Players.PlayerAdded:Connect(initializePlayer)
+
+for _, player in pairs(Players:GetPlayers()) do
+	task.spawn(initializePlayer, player)
+end
+
+Players.PlayerRemoving:Connect(function(player)
+	InitializingPlayers[player] = nil
+
+	local success, err = pcall(function()
+		DataStoreModule.updateLastOnline(player)
+		DataStoreModule.saveProfile(player)
+	end)
+
+	if not success then
+
+		task.wait(1)
+		local forceSuccess, forceErr = pcall(function()
+			DataStoreModule.forceCleanupSession(player)
+		end)
+	end
+end)]]></ProtectedString>
+					<bool name="Disabled">false</bool>
+					<Content name="LinkedSource"><null></null></Content>
+					<token name="RunContext">0</token>
+					<string name="ScriptGuid">{BCB2CA77-2C23-4EB7-81E9-2EE4C5B79D77}</string>
+					<BinaryString name="AttributesSerialize"></BinaryString>
+					<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+					<bool name="DefinesCapabilities">false</bool>
+					<string name="Name">Initialize</string>
+					<int64 name="SourceAssetId">-1</int64>
+					<BinaryString name="Tags"></BinaryString>
+				</Properties>
+			</Item>
+			<Item class="Script" referent="RBXDD0714A0BAEA40AFA7481FC1F6A61B50">
+				<Properties>
+					<ProtectedString name="Source"><![CDATA[local ServerScriptService = game:GetService("ServerScriptService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local MonetizationService = require(ServerScriptService.Services.MonetizationService)
+
+local function InitializeMonetization()
+	if not _G.MonetizationService then
+		local monetizationInstance = MonetizationService.new()
+		_G.MonetizationService = monetizationInstance
+	end
+end
+
+InitializeMonetization()]]></ProtectedString>
+					<bool name="Disabled">false</bool>
+					<Content name="LinkedSource"><null></null></Content>
+					<token name="RunContext">0</token>
+					<string name="ScriptGuid">{A37F61F3-8BDA-48A4-BFAE-133C85A5FA41}</string>
+					<BinaryString name="AttributesSerialize"></BinaryString>
+					<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+					<bool name="DefinesCapabilities">false</bool>
+					<string name="Name">MonetizationInit</string>
+					<int64 name="SourceAssetId">-1</int64>
+					<BinaryString name="Tags"></BinaryString>
+				</Properties>
+			</Item>
+			<Item class="Script" referent="RBXA2AB01CAC91D4B089AF2A1FFEE3CD18C">
+				<Properties>
+					<ProtectedString name="Source"><![CDATA[local ServerScriptService = game:GetService("ServerScriptService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local DataManagement = require(ServerScriptService.Services.DataManagment)
+local Net = require(ReplicatedStorage.Packages.Net)
+
+Net:RemoteFunction("NonEmptySlots/Get").OnServerInvoke = function(player)
+	if not DataManagement.isDataReady(player) then
+		warn("[NonEmptySlotHandler] Data not ready for player:", player.Name)
+		return {}
+	end
+
+	local animalList = DataManagement.getAnimalList(player)
+	if not animalList then
+		warn("[NonEmptySlotHandler] No animal list found for player:", player.Name)
+		return {}
+	end
+
+	local nonEmptySlots = {}
+	for slot, animal in pairs(animalList) do
+		if animal and animal ~= "Empty" and typeof(animal) == "table" and animal.Index then
+			table.insert(nonEmptySlots, slot)
+		end
+	end
+
+	return nonEmptySlots
+end]]></ProtectedString>
+					<bool name="Disabled">false</bool>
+					<Content name="LinkedSource"><null></null></Content>
+					<token name="RunContext">0</token>
+					<string name="ScriptGuid">{0A525C69-6DC6-4135-8714-9356C0AE6330}</string>
+					<BinaryString name="AttributesSerialize"></BinaryString>
+					<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+					<bool name="DefinesCapabilities">false</bool>
+					<string name="Name">NonEmptySlotHandler</string>
+					<int64 name="SourceAssetId">-1</int64>
+					<BinaryString name="Tags"></BinaryString>
+				</Properties>
+			</Item>
+			<Item class="Script" referent="RBXDAC2C1B369DD4109BB5D8967C21C334D">
+				<Properties>
+					<ProtectedString name="Source"><![CDATA[local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Players = game:GetService("Players")
+local DataStoreService = game:GetService("DataStoreService")
+local HttpService = game:GetService("HttpService")
+local Packages = ReplicatedStorage:WaitForChild("Packages")
+local Net = require(Packages.Net)
+local DataStoreModule = require(game:GetService("ServerScriptService").Services.DataManagment)
+local GenerationLeaderboard = DataStoreService:GetOrderedDataStore("GlobalLeaderboards_Generation")
+local StealsLeaderboard = DataStoreService:GetOrderedDataStore("GlobalLeaderboards_Steals")
+local GetTopPlayers = Net:RemoteFunction("Leaderboard/GetTopPlayers")
+local GetDisplayNames = Net:RemoteFunction("Leaderboard/GetDisplayNames")
+local ReplicateUpdate = Net:RemoteEvent("Leaderboard/ReplicateUpdate")
+local ReplicateDisplayNames = Net:RemoteEvent("Leaderboard/ReplicateDisplayNames")
+local MAX_LEADERBOARD_SIZE = 100
+local UPDATE_INTERVAL = 60
+local DISPLAY_NAME_CACHE_DURATION = 3600
+local MAX_RETRIES = 3
+local RETRY_DELAY = 1
+local MIN_DS_BUDGET = 1
+local DisplayNameCache = {}
+local LeaderboardCache = {Generation = {}, Steals = {}}
+local NAME_REQUEST_THROTTLE = 0.25
+
+local LastSavedValues = {
+	Generation = {},
+	Steals = {}
+}
+
+local function isValidPlayer(player)
+	return player and player.UserId and player.UserId > 0
+end
+
+local function updatePlayerLeaderboard(player, leaderboardType, value)
+	if not isValidPlayer(player) then return end
+	value = math.floor(value or 0)
+	if value <= 0 then return end
+
+	if leaderboardType == "Generation" and value < 1000 then return end
+
+	local last = LastSavedValues[leaderboardType][player.UserId]
+	if last and last == value then
+		return
+	end
+
+	local requestType = Enum.DataStoreRequestType.UpdateAsync
+	while DataStoreService:GetRequestBudgetForRequestType(requestType) < MIN_DS_BUDGET do
+		task.wait(1)
+	end
+
+	for attempt = 1, MAX_RETRIES do
+		local success, err = pcall(function()
+			if leaderboardType == "Generation" then
+				GenerationLeaderboard:SetAsync(tostring(player.UserId), value)
+			elseif leaderboardType == "Steals" then
+				StealsLeaderboard:SetAsync(tostring(player.UserId), value)
+			end
+		end)
+		if success then
+			LastSavedValues[leaderboardType][player.UserId] = value
+			return
+		end
+		if attempt < MAX_RETRIES then
+			task.wait(RETRY_DELAY * attempt)
+		end
+	end
+end
+
+local function getTopPlayers(leaderboardType)
+	for attempt = 1, MAX_RETRIES do
+		local success, result = pcall(function()
+			local leaderboard = leaderboardType == "Generation" and GenerationLeaderboard or StealsLeaderboard
+			local pages = leaderboard:GetSortedAsync(false, MAX_LEADERBOARD_SIZE, 0)
+			local data = pages:GetCurrentPage()
+			local topPlayers = {}
+			for rank, entry in ipairs(data) do
+				local userId = tonumber(entry.key)
+				if userId > 0 then 
+					table.insert(topPlayers, {
+						UserId = userId,
+						Value = entry.value,
+						Rank = rank
+					})
+				end
+			end
+			return topPlayers
+		end)
+		if success then
+			return result
+		end
+		if attempt < MAX_RETRIES then
+			task.wait(RETRY_DELAY * attempt)
+		end
+	end
+	return {}
+end
+
+local function getDisplayNames(userIds)
+	local names = {}
+	local toFetch = {}
+	for _, userId in ipairs(userIds) do
+		if userId <= 0 then continue end 
+		if DisplayNameCache[userId] and DisplayNameCache[userId].Timestamp + DISPLAY_NAME_CACHE_DURATION > os.time() then
+			names[userId] = DisplayNameCache[userId].Name
+		else
+			table.insert(toFetch, userId)
+		end
+	end
+	if #toFetch > 0 then
+		for index, userId in ipairs(toFetch) do
+			local success, fetchedName = pcall(Players.GetNameFromUserIdAsync, Players, userId)
+			if success and fetchedName then
+				DisplayNameCache[userId] = {Name = fetchedName, Timestamp = os.time()}
+				names[userId] = fetchedName
+			else
+				DisplayNameCache[userId] = {Name = "User" .. userId, Timestamp = os.time()}
+				if not names[userId] then
+					warn(string.format("[Leaderboards] Username fetch failed for %d : %s", userId, fetchedName or "HTTP error"))
+				end
+				names[userId] = "User" .. userId
+			end
+
+			if index < #toFetch then
+				task.wait(NAME_REQUEST_THROTTLE)
+			end
+		end
+	end
+	return names
+end
+
+local function updateLeaderboards()
+	for _, player in ipairs(Players:GetPlayers()) do
+		if not isValidPlayer(player) then continue end
+		if DataStoreModule.isDataReady(player) then
+			local data = DataStoreModule.GetDataMan(player)
+			local totalGeneration = DataStoreModule.getTotalGeneration(player)
+			updatePlayerLeaderboard(player, "Generation", totalGeneration)
+			updatePlayerLeaderboard(player, "Steals", data.Steals)
+		else
+			warn("Data not ready for player:", player.Name)
+		end
+	end
+	for _, leaderboardType in ipairs({"Generation", "Steals"}) do
+		local topPlayers = getTopPlayers(leaderboardType)
+		if #topPlayers > 0 then
+			LeaderboardCache[leaderboardType] = topPlayers
+			ReplicateUpdate:FireAllClients(leaderboardType, topPlayers)
+			local userIds = {}
+			for _, entry in ipairs(topPlayers) do
+				if entry.UserId > 0 then
+					table.insert(userIds, entry.UserId)
+				end
+			end
+			local displayNames = getDisplayNames(userIds)
+			ReplicateDisplayNames:FireAllClients(displayNames)
+		end
+	end
+end
+
+GetTopPlayers.OnServerInvoke = function(player, leaderboardType)
+	if leaderboardType ~= "Generation" and leaderboardType ~= "Steals" then return {} end
+	local data = LeaderboardCache[leaderboardType] or getTopPlayers(leaderboardType)
+	return data
+end
+
+GetDisplayNames.OnServerInvoke = function(player)
+	local userIds = {}
+	for _, leaderboardType in ipairs({"Generation", "Steals"}) do
+		for _, entry in ipairs(LeaderboardCache[leaderboardType] or {}) do
+			if entry.UserId > 0 then
+				table.insert(userIds, entry.UserId)
+			end
+		end
+	end
+	local names = getDisplayNames(userIds)
+	return names
+end
+
+Players.PlayerAdded:Connect(function(player)
+	if not isValidPlayer(player) then return end
+	task.wait(2)
+	DataStoreModule.loadProfileAsync(player)
+	task.spawn(function()
+		if DataStoreModule.waitForData(player, 30) then
+			local data = DataStoreModule.GetDataMan(player)
+			local totalGeneration = DataStoreModule.getTotalGeneration(player)
+			updatePlayerLeaderboard(player, "Generation", totalGeneration)
+			updatePlayerLeaderboard(player, "Steals", data.Steals)
+
+			for _, lbType in ipairs({"Generation", "Steals"}) do
+				local cached = LeaderboardCache[lbType]
+				if #cached > 0 then
+					ReplicateUpdate:FireClient(player, lbType, cached)
+				end
+			end
+			local userIds = {}
+			for _, lbType in ipairs({"Generation", "Steals"}) do
+				for _, entry in ipairs(LeaderboardCache[lbType] or {}) do
+					if entry.UserId > 0 then
+						table.insert(userIds, entry.UserId)
+					end
+				end
+			end
+			local names = getDisplayNames(userIds)
+			ReplicateDisplayNames:FireClient(player, names)
+		else
+			warn("Failed to load data for", player.Name)
+		end
+	end)
+end)
+
+Players.PlayerRemoving:Connect(function(player)
+	if not isValidPlayer(player) then return end
+	if DataStoreModule.isDataReady(player) then
+		local data = DataStoreModule.GetDataMan(player)
+		local totalGeneration = DataStoreModule.getTotalGeneration(player)
+		updatePlayerLeaderboard(player, "Generation", totalGeneration)
+		updatePlayerLeaderboard(player, "Steals", data.Steals)
+	end
+end)
+
+for _, player in ipairs(Players:GetPlayers()) do
+	if isValidPlayer(player) then
+		task.spawn(function()
+			if DataStoreModule.waitForData(player, 30) then
+				local data = DataStoreModule.GetDataMan(player)
+				local totalGeneration = DataStoreModule.getTotalGeneration(player)
+				updatePlayerLeaderboard(player, "Generation", totalGeneration)
+				updatePlayerLeaderboard(player, "Steals", data.Steals)
+			else
+				warn("Failed to load data for existing player:", player.Name)
+			end
+		end)
+	end
+end
+
+task.spawn(function()
+	while true do
+		updateLeaderboards()
+		task.wait(UPDATE_INTERVAL)
+	end
+end)]]></ProtectedString>
+					<bool name="Disabled">false</bool>
+					<Content name="LinkedSource"><null></null></Content>
+					<token name="RunContext">0</token>
+					<string name="ScriptGuid">{05F2CDF6-6499-4BD3-855B-76D8B06CF985}</string>
+					<BinaryString name="AttributesSerialize"></BinaryString>
+					<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+					<bool name="DefinesCapabilities">false</bool>
+					<string name="Name">Leaderboards</string>
+					<int64 name="SourceAssetId">-1</int64>
+					<BinaryString name="Tags"></BinaryString>
+				</Properties>
+			</Item>
+			<Item class="Script" referent="RBX863823E0685C435CB6F11831D8B929F5">
+				<Properties>
+					<ProtectedString name="Source"><![CDATA[local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerScriptService = game:GetService("ServerScriptService")
+local Net = require(ReplicatedStorage.Packages.Net)
+local Players = game:GetService("Players")
+
+local DataManagment = require(ServerScriptService.Services.DataManagment)
+local Synchronizer = require(ReplicatedStorage.Packages.Synchronizer)
+local SettingsService = Net:RemoteFunction("SettingsService/ToggleSetting")
+
+SettingsService.OnServerInvoke = function(player, settingName, plotName)
+	warn(plotName, settingName)
+	if not DataManagment.isDataReady(player) then
+		DataManagment.waitForData(player)
+	end
+
+	local data = DataManagment.GetDataMan(player)
+	if not data then
+		return false, "Player data not found"
+	end
+
+	local settings = data.Settings
+	if not settings then
+		return false, "Settings data not found"
+	end
+
+	if plotName then
+		if settings[settingName] == nil then
+			return false, "Invalid setting name"
+		end
+
+		settings[settingName] = plotName
+		local players = Synchronizer:Get(player)
+		if players then
+			players:Set("Settings." .. settingName, settings[settingName])
+		end
+
+		DataManagment.ApplySkin(player, plotName)
+		return true, settings[settingName]
+	else
+		if settings[settingName] == nil then
+			return false, "Invalid setting name"
+		end
+
+		settings[settingName] = not settings[settingName]
+		local players = Synchronizer:Get(player)
+		if players then
+			players:Set("Settings." .. settingName, settings[settingName])
+		end
+
+		return true, settings[settingName]
+	end
+end]]></ProtectedString>
+					<bool name="Disabled">false</bool>
+					<Content name="LinkedSource"><null></null></Content>
+					<token name="RunContext">0</token>
+					<string name="ScriptGuid">{5595A5F0-3CFE-42AE-A7C3-2B70BB190F2D}</string>
+					<BinaryString name="AttributesSerialize"></BinaryString>
+					<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+					<bool name="DefinesCapabilities">false</bool>
+					<string name="Name">Settings</string>
+					<int64 name="SourceAssetId">-1</int64>
+					<BinaryString name="Tags"></BinaryString>
+				</Properties>
+			</Item>
+		</Item>
+		<Item class="Folder" referent="RBX94CB274014474020B7232273BF243238">
+			<Properties>
+				<BinaryString name="AttributesSerialize"></BinaryString>
+				<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+				<bool name="DefinesCapabilities">false</bool>
+				<string name="Name">Items</string>
+				<int64 name="SourceAssetId">-1</int64>
+				<BinaryString name="Tags"></BinaryString>
+			</Properties>
+			<Item class="Script" referent="RBXC85918D8579D479CAED8CF0998482141">
+				<Properties>
+					<ProtectedString name="Source"><![CDATA[local Players = game:GetService("Players")
+local Debris = game:GetService("Debris")
+local RunService = game:GetService("RunService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Packages = ReplicatedStorage:WaitForChild("Packages")
+local Net = require(Packages.Net)
+
+local trapDebounce = {}
+local playerTrapDebounce = {}
+
+local activeTraps = {}
+local trappedPlayers = {}
+
+local TRAP_LIFETIME = 120
+
+local function getCharacterFromPart(part)
+	local character = part.Parent
+	if character and character:FindFirstChildOfClass("Humanoid") then
+		return character, character:FindFirstChildOfClass("Humanoid")
+	end
+	return nil, nil
+end
+
+local function createTrappedGUI(character)
+	local overheadsFolder = ReplicatedStorage:FindFirstChild("Overheads")
+	if not overheadsFolder then
+		return nil
+	end
+
+	local animalOverheadTemplate = overheadsFolder:FindFirstChild("AnimalOverhead")
+	if not animalOverheadTemplate then
+		return nil
+	end
+
+	local trappedOverhead = animalOverheadTemplate:Clone()
+	trappedOverhead.DisplayName.Text = "TRAPPED!"
+	trappedOverhead.DisplayName.TextColor3 = Color3.fromRGB(255, 100, 100)
+	trappedOverhead.DisplayName.TextStrokeTransparency = 0
+	trappedOverhead.DisplayName.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
+
+	trappedOverhead.Generation.Visible = false
+	trappedOverhead.Price.Visible = false
+	trappedOverhead.Rarity.Visible = false
+	trappedOverhead.Mutation.Visible = false
+
+	local overheadAttachment = Instance.new("Attachment")
+	overheadAttachment.Name = "TrappedOverhead"
+	overheadAttachment.CFrame = CFrame.new(0, 2, 0)
+
+	local humanoidRootPart = character:FindFirstChild("HumanoidRootPart")
+	if humanoidRootPart then
+		overheadAttachment.Parent = humanoidRootPart
+		trappedOverhead.Parent = overheadAttachment
+		return trappedOverhead, overheadAttachment
+	end
+
+	return nil, nil
+end
+
+local function updateCountdown(gui, timeLeft)
+	if gui and gui.Parent then
+		gui.DisplayName.Text = string.format("TRAPPED! %ds", math.ceil(timeLeft))
+	end
+end
+
+local function isPlayerTrapped(player)
+	return trappedPlayers[player] ~= nil
+end
+
+local function trapPlayer(character, humanoid, trap)
+	local player = Players:GetPlayerFromCharacter(character)
+	if not player then return end
+
+	if isPlayerTrapped(player) then 
+		return 
+	end
+
+	if playerTrapDebounce[player] and tick() - playerTrapDebounce[player] < 1 then
+		return
+	end
+	playerTrapDebounce[player] = tick()
+
+	local originalWalkSpeed = humanoid.WalkSpeed
+	local originalJumpPower = humanoid.JumpPower
+	local originalJumpHeight = humanoid.JumpHeight
+
+	local humanoidRootPart = character:FindFirstChild("HumanoidRootPart")
+	local originalAnchored = false
+	if humanoidRootPart then
+		originalAnchored = humanoidRootPart.Anchored
+		humanoidRootPart.Anchored = true
+	end
+
+	humanoid.WalkSpeed = 0
+	humanoid.JumpPower = 0
+	humanoid.JumpHeight = 0
+
+	local trappedGUI, attachment = createTrappedGUI(character)
+
+	trappedPlayers[player] = {
+		originalWalkSpeed = originalWalkSpeed,
+		originalJumpPower = originalJumpPower,
+		originalJumpHeight = originalJumpHeight,
+		originalAnchored = originalAnchored,
+		humanoidRootPart = humanoidRootPart,
+		gui = trappedGUI,
+		attachment = attachment,
+		startTime = tick(),
+		trap = trap
+	}
+
+	local trapSound = trap:FindFirstChild("Sound")
+	if trapSound then
+		trapSound:Play()
+	end
+
+	local connection
+	connection = RunService.Heartbeat:Connect(function()
+		local trapData = trappedPlayers[player]
+		if not trapData then
+			connection:Disconnect()
+			return
+		end
+
+		local timeLeft = 10 - (tick() - trapData.startTime)
+		if timeLeft <= 0 then
+			if humanoid and humanoid.Parent then
+				humanoid.WalkSpeed = trapData.originalWalkSpeed
+				humanoid.JumpPower = trapData.originalJumpPower
+				humanoid.JumpHeight = trapData.originalJumpHeight
+			end
+
+			if trapData.humanoidRootPart and trapData.humanoidRootPart.Parent then
+				trapData.humanoidRootPart.Anchored = trapData.originalAnchored
+			end
+
+			if trapData.attachment then
+				trapData.attachment:Destroy()
+			end
+
+			if trapData.trap and trapData.trap.Parent then
+				trapData.trap:Destroy()
+			end
+
+			trappedPlayers[player] = nil
+			connection:Disconnect()
+		else
+			updateCountdown(trapData.gui, timeLeft)
+		end
+	end)
+
+	local playerLeavingConnection
+	playerLeavingConnection = Players.PlayerRemoving:Connect(function(leavingPlayer)
+		if leavingPlayer == player then
+			local tp = trappedPlayers[player]
+			trappedPlayers[player] = nil
+			if tp and tp.trap and tp.trap.Parent then
+				tp.trap:Destroy()
+			end
+			connection:Disconnect()
+			playerLeavingConnection:Disconnect()
+		end
+	end)
+end
+
+Net:RemoteEvent("Trap/Place").OnServerEvent:Connect(function(player)
+	if not player.Character then return end
+
+	if trapDebounce[player] and tick() - trapDebounce[player] < 2 then
+		return
+	end
+	trapDebounce[player] = tick()
+
+	local tool = player.Character:FindFirstChildWhichIsA("Tool")
+	if not tool or tool.Name ~= "Trap" then return end
+
+	local handle = tool:FindFirstChild("Handle")
+	if not handle then return end
+
+	local humanoidRootPart = player.Character:FindFirstChild("HumanoidRootPart")
+	if not humanoidRootPart then return end
+
+	local trap = handle:Clone()
+	trap.Name = "PlacedTrap"
+	trap.Anchored = true
+	trap.CanCollide = false
+	tool:Destroy()
+
+	local forwardDirection = humanoidRootPart.CFrame.LookVector
+	local trapPosition = humanoidRootPart.Position + forwardDirection * 3
+
+	local raycastParams = RaycastParams.new()
+	raycastParams.FilterType = Enum.RaycastFilterType.Exclude
+	raycastParams.FilterDescendantsInstances = {player.Character, trap}
+
+	local raycast = workspace:Raycast(trapPosition + Vector3.new(0, 5, 0), Vector3.new(0, -100, 0), raycastParams)
+	local groundY = raycast and raycast.Position.Y or (trapPosition.Y - 5)
+
+	trapPosition = Vector3.new(trapPosition.X, groundY + trap.Size.Y/2, trapPosition.Z)
+	trap.CFrame = CFrame.new(trapPosition)
+	trap.Parent = workspace
+
+	Debris:AddItem(trap, TRAP_LIFETIME)
+
+	activeTraps[trap] = {
+		owner = player,
+		placed = tick()
+	}
+
+	local touchConnection
+	touchConnection = trap.Touched:Connect(function(hit)
+		local character, humanoid = getCharacterFromPart(hit)
+		if character and humanoid and character ~= player.Character then
+			local targetPlayer = Players:GetPlayerFromCharacter(character)
+
+			if targetPlayer and not isPlayerTrapped(targetPlayer) then
+				trapPlayer(character, humanoid, trap)
+				touchConnection:Disconnect()
+				activeTraps[trap] = nil
+			else
+				--print("Trap ignored - player", targetPlayer and targetPlayer.Name or "unknown", "is already trapped")
+			end
+		end
+	end)
+
+	trap.AncestryChanged:Connect(function()
+		if not trap.Parent then
+			activeTraps[trap] = nil
+			if touchConnection then
+				touchConnection:Disconnect()
+			end
+		end
+	end)
+end)
+
+Players.PlayerRemoving:Connect(function(player)
+	trapDebounce[player] = nil
+	playerTrapDebounce[player] = nil
+	trappedPlayers[player] = nil
+
+	for trap, data in pairs(activeTraps) do
+		if data.owner == player then
+			if trap and trap.Parent then
+				trap:Destroy()
+			end
+			activeTraps[trap] = nil
+		end
+	end
+end)]]></ProtectedString>
+					<bool name="Disabled">false</bool>
+					<Content name="LinkedSource"><null></null></Content>
+					<token name="RunContext">0</token>
+					<string name="ScriptGuid">{47B33F54-93A0-4DEC-AC77-5D8CBBC6ACC2}</string>
+					<BinaryString name="AttributesSerialize"></BinaryString>
+					<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+					<bool name="DefinesCapabilities">false</bool>
+					<string name="Name">Trap</string>
+					<int64 name="SourceAssetId">-1</int64>
+					<BinaryString name="Tags"></BinaryString>
+				</Properties>
+			</Item>
+			<Item class="Script" referent="RBX6FD5CC9EB3394717AAD248DB9AC395AA">
+				<Properties>
+					<ProtectedString name="Source"><![CDATA[local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local Debris = game:GetService("Debris")
+
+local Packages = ReplicatedStorage:WaitForChild("Packages")
+local Net = require(Packages.Net)
+local RagdollModule = require(ReplicatedStorage.Packages.Ragdoll)
+
+local sentryDebounce = {}
+local playerSentryDebounce = {}
+local activeSentries = {}
+local sentryTargets = {}
+local ragdollImmunity = {}
+
+local SENTRY_DURATION = 59
+local PLACEMENT_COUNTDOWN = 3
+local DETECTION_RANGE = 50
+local SHOOT_RANGE = 40
+local RAGDOLL_DURATION = 3
+local SHOOT_COOLDOWN = 2 
+local IMPULSE_FORCE = 50
+local RAGDOLL_IMMUNITY_TIME = 5
+
+local DEBUG_MODE = false
+
+local function getSentryModel()
+	local models = ReplicatedStorage:FindFirstChild("Models")
+	if not models then return nil end
+
+	local toolsExtras = models:FindFirstChild("ToolsExtras")
+	if not toolsExtras then return nil end
+
+	return toolsExtras:FindFirstChild("Sentry")
+end
+
+local function getOverheadTemplate()
+	local overheads = ReplicatedStorage:FindFirstChild("Overheads")
+	if overheads then
+		return overheads:FindFirstChild("AnimalOverhead")
+	end
+	return nil
+end
+
+local function findCharacterAncestor(hit)
+	local character = hit.Parent
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	if humanoid then
+		return character, humanoid
+	end
+	return nil, nil
+end
+
+local function createSentryGUI(sentry)
+	local overheadTemplate = getOverheadTemplate()
+	if not overheadTemplate then return nil end
+
+	local rotationGroup = sentry:FindFirstChild("RotationGroup")
+	local headPart = nil
+	if rotationGroup then
+		headPart = rotationGroup:FindFirstChild("Head")
+	else
+		headPart = sentry:FindFirstChild("Head")
+	end
+	if not headPart then return nil end
+
+	local overheadAttachment = Instance.new("Attachment")
+	overheadAttachment.Name = "SentryOverhead"
+	overheadAttachment.CFrame = CFrame.new(0, 0, 0)
+	overheadAttachment.Parent = headPart
+
+	local sentryOverhead = overheadTemplate:Clone()
+	sentryOverhead.DisplayName.Text = SENTRY_DURATION .. "s!"
+	sentryOverhead.DisplayName.TextColor3 = Color3.fromRGB(255, 0, 0)
+	sentryOverhead.DisplayName.TextStrokeTransparency = 0
+	sentryOverhead.DisplayName.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
+
+	sentryOverhead.Generation.Visible = false
+	sentryOverhead.Price.Visible = false
+	sentryOverhead.Rarity.Visible = false
+	sentryOverhead.Mutation.Visible = false
+
+	sentryOverhead.Parent = overheadAttachment
+	return sentryOverhead, overheadAttachment
+end
+
+local function updateCountdown(gui, timeLeft)
+	if gui and gui.Parent then
+		gui.DisplayName.Text = math.ceil(timeLeft) .. "s!"
+		gui.DisplayName.TextColor3 = Color3.fromRGB(255, 0, 0)
+	end
+end
+
+local function sendNotification(player, message, duration)
+	local NotificationEvent = Net:RemoteEvent("NotificationService/Notify")
+	if NotificationEvent and player then
+		NotificationEvent:FireClient(player, message, duration or 3)
+	end
+end
+
+local function ragdollPlayer(character, direction)
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	if humanoid then
+		local player = Players:GetPlayerFromCharacter(character)
+		if player then
+			local currentTime = tick()
+			if ragdollImmunity[player] and currentTime - ragdollImmunity[player] < RAGDOLL_IMMUNITY_TIME then
+				return
+			end
+			ragdollImmunity[player] = currentTime
+		end
+
+		RagdollModule.TimedRagdoll(character, RAGDOLL_DURATION)
+	end
+end
+
+local function createBeam(startPart, targetPosition, owner)
+	local startPosition = startPart.Position
+	local direction = (targetPosition - startPosition).Unit
+	local distance = (targetPosition - startPosition).Magnitude
+	local speed = 80
+	local travelTime = distance / speed
+
+	local beam = Instance.new("Part")
+	beam.Name = "SentryBeam"
+	beam.Anchored = true
+	beam.CanCollide = false
+	beam.Material = Enum.Material.Neon
+	beam.BrickColor = BrickColor.new("Bright red")
+	beam.Size = Vector3.new(0.5, 0.5, 1)
+	beam.CFrame = CFrame.lookAt(startPosition, targetPosition)
+	beam.Parent = workspace
+
+	local raycastParams = RaycastParams.new()
+	raycastParams.FilterType = Enum.RaycastFilterType.Exclude
+	local filterInstances = {workspace.CurrentCamera, beam}
+
+	if not DEBUG_MODE then
+		table.insert(filterInstances, owner.Character)
+	end
+	raycastParams.FilterDescendantsInstances = filterInstances
+
+	local startTime = tick()
+	local lastPosition = startPosition
+	local connection
+	connection = game:GetService("RunService").Heartbeat:Connect(function(dt)
+		local elapsed = tick() - startTime
+		local progress = math.clamp(elapsed / travelTime, 0, 1)
+		local currentPosition = startPosition:Lerp(targetPosition, progress)
+		beam.CFrame = CFrame.lookAt(currentPosition, currentPosition + direction)
+
+		local rayDirection = currentPosition - lastPosition
+		if rayDirection.Magnitude > 0 then
+			local raycast = workspace:Raycast(lastPosition, rayDirection, raycastParams)
+			if raycast then
+				local character = raycast.Instance.Parent
+				local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+				if humanoid and (DEBUG_MODE or character ~= owner.Character) then
+					ragdollPlayer(character, direction)
+					beam:Destroy()
+					connection:Disconnect()
+					return
+				end
+			end
+		end
+
+		lastPosition = currentPosition
+
+		if progress >= 1 then
+			beam:Destroy()
+			connection:Disconnect()
+		end
+	end)
+
+	game:GetService("Debris"):AddItem(beam, 3)
+end
+
+local function lookAtTarget(sentry, targetPosition)
+	local rotationGroup = sentry:FindFirstChild("RotationGroup")
+	if not rotationGroup then return end
+
+	local primaryPart = rotationGroup.PrimaryPart or rotationGroup:FindFirstChild("Base")
+	if not primaryPart then return end
+
+	local direction = (targetPosition - primaryPart.Position).Unit
+	local yRotation = math.atan2(-direction.X, -direction.Z)
+
+	local currentCFrame = primaryPart.CFrame
+	local newCFrame = CFrame.new(currentCFrame.Position) * CFrame.Angles(0, yRotation, 0) * CFrame.Angles(math.rad(-90), 0, 0)
+	rotationGroup:PivotTo(newCFrame)
+end
+
+local function predictTargetPosition(target, shooterPosition, projectileSpeed)
+	local currentPos = target.Position
+	local character = target.Parent
+	if not character then return currentPos end
+
+	local rootPart = character:FindFirstChild("HumanoidRootPart")
+	if not rootPart then return currentPos end
+
+	local velocity = rootPart.AssemblyLinearVelocity
+	local distance = (currentPos - shooterPosition).Magnitude
+	local timeToHit = distance / projectileSpeed
+
+	local predictionTime = math.min(timeToHit, 0.5)
+
+	if velocity.Magnitude < 2 then
+		return currentPos
+	end
+
+	local predictedPosition = currentPos + (velocity * predictionTime)
+
+	local spread = Vector3.new(
+		math.random(-1, 1),
+		0, 
+		math.random(-1, 1)
+	)
+
+	return predictedPosition + spread
+end
+
+local function shootAtTarget(sentry, target, owner, useBarrel1)
+	local rotationGroup = sentry:FindFirstChild("RotationGroup")
+	if not rotationGroup then return end
+
+	local barrel1 = rotationGroup:FindFirstChild("Barrel1", true)
+	local barrel2 = rotationGroup:FindFirstChild("Barrel2", true)
+
+	if barrel1 and barrel2 and target then
+		local shooterPosition = sentry.PrimaryPart.Position
+		local projectileSpeed = 80
+
+		local predictedPosition = predictTargetPosition(target, shooterPosition, projectileSpeed)
+
+		if useBarrel1 then
+			createBeam(barrel1, predictedPosition, owner)
+		else
+			createBeam(barrel2, predictedPosition, owner)
+		end
+	end
+end
+
+local function manageSentry(sentry, owner, sentryGUI, sentryAttachment)
+	local sentryData = activeSentries[sentry]
+	if not sentryData then return end
+
+	local lastShot = 0
+	local useBarrel1 = true
+	local lastAimPosition = nil
+
+	local connection
+	connection = RunService.Heartbeat:Connect(function()
+		if not sentry.Parent or not activeSentries[sentry] then
+			connection:Disconnect()
+			return
+		end
+
+		local currentTime = tick()
+		local timeLeft = SENTRY_DURATION - (currentTime - sentryData.startTime)
+
+		if sentryData.gui then
+			updateCountdown(sentryData.gui, timeLeft)
+		end
+
+		if timeLeft <= 0 then
+			if sentryData.attachment then
+				sentryData.attachment:Destroy()
+			end
+			sentry:Destroy()
+			activeSentries[sentry] = nil
+			connection:Disconnect()
+			return
+		end
+
+		local sentryPosition = sentry.PrimaryPart.Position
+		local nearestTarget = nil
+		local nearestDistance = math.huge
+
+		for _, player in pairs(Players:GetPlayers()) do
+			if (DEBUG_MODE or player ~= owner) and player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
+				local distance = (player.Character.HumanoidRootPart.Position - sentryPosition).Magnitude
+				if distance <= DETECTION_RANGE and distance < nearestDistance then
+					nearestTarget = player.Character.HumanoidRootPart
+					nearestDistance = distance
+				end
+			end
+		end
+
+		if nearestTarget then
+			local shooterPosition = sentry.PrimaryPart.Position
+			local predictedPos = predictTargetPosition(nearestTarget, shooterPosition, 80)
+
+			if lastAimPosition then
+				predictedPos = lastAimPosition:lerp(predictedPos, 0.3)
+			end
+			lastAimPosition = predictedPos
+
+			lookAtTarget(sentry, predictedPos)
+
+			if nearestDistance <= SHOOT_RANGE and currentTime - lastShot >= SHOOT_COOLDOWN then
+				shootAtTarget(sentry, nearestTarget, owner, useBarrel1)
+				useBarrel1 = not useBarrel1
+				lastShot = currentTime
+			end
+		else
+			lastAimPosition = nil
+		end
+	end)
+end
+
+Net:RemoteEvent("Sentry/Place").OnServerEvent:Connect(function(player)
+	if sentryDebounce[player] and tick() - sentryDebounce[player] < 2 then
+		return
+	end
+	sentryDebounce[player] = tick()
+
+	local character = player.Character
+	if not character then return end
+
+	local tool = character:FindFirstChild("All Seeing Sentry")
+	if not tool or tool.Name ~= "All Seeing Sentry" then return end
+
+	local humanoidRootPart = character:FindFirstChild("HumanoidRootPart")
+	if not humanoidRootPart then return end
+
+	sendNotification(player, "Sentry placed!", 2)
+
+	local sentryTemplate = getSentryModel()
+	if not sentryTemplate then
+		sendNotification(player, "Sentry model not found!", 3)
+		return
+	end
+
+	local sentry = sentryTemplate:Clone()
+	sentry.Name = "PlacedSentry"
+
+	local forwardDirection = humanoidRootPart.CFrame.LookVector
+	local sentryPosition = humanoidRootPart.Position + forwardDirection * 5
+
+	local sentrySize = sentry:GetExtentsSize()
+
+	local raycastParams = RaycastParams.new()
+	raycastParams.FilterType = Enum.RaycastFilterType.Exclude
+	raycastParams.FilterDescendantsInstances = {player.Character, sentry}
+
+	local raycastStart = Vector3.new(sentryPosition.X, sentryPosition.Y + 50, sentryPosition.Z)
+	local raycastDirection = Vector3.new(0, -100, 0)
+	local raycast = workspace:Raycast(raycastStart, raycastDirection, raycastParams)
+
+	local groundY
+	if raycast then
+		local primaryPart = sentry.PrimaryPart or sentry:FindFirstChildWhichIsA("BasePart")
+		if not sentry.PrimaryPart then
+			sentry.PrimaryPart = primaryPart
+		end
+		local minY = math.huge
+		for _, part in ipairs(sentry:GetDescendants()) do
+			if part:IsA("BasePart") then
+				local localY = (primaryPart.CFrame:PointToObjectSpace(part.Position)).Y - (part.Size.Y / 2)
+				if localY < minY then
+					minY = localY
+				end
+			end
+		end
+		groundY = raycast.Position.Y - minY
+	else
+		groundY = sentryPosition.Y
+	end
+
+	sentryPosition = Vector3.new(sentryPosition.X, groundY, sentryPosition.Z)
+
+	local playerRotation = humanoidRootPart.CFrame - humanoidRootPart.CFrame.Position
+	local xRotation = CFrame.Angles(math.rad(-90), 0, 0)
+	local sentryCFrame = CFrame.new(sentryPosition) * playerRotation * xRotation
+
+	if sentry.PrimaryPart then
+		sentry:PivotTo(sentryCFrame)
+	else
+		for _, part in pairs(sentry:GetChildren()) do
+			if part:IsA("BasePart") then
+				part.Anchored = true
+				break
+			end
+		end
+	end
+
+	sentry.Parent = workspace
+
+	local sentryGUI, sentryAttachment = createSentryGUI(sentry)
+	if not sentryGUI or not sentryAttachment then
+		sentry:Destroy()
+		return
+	end
+
+	activeSentries[sentry] = {
+		owner = player,
+		startTime = nil,
+		gui = sentryGUI,
+		attachment = sentryAttachment
+	}
+
+	task.spawn(function()
+		for i = PLACEMENT_COUNTDOWN, 1, -1 do
+			if sentryGUI and sentryGUI.Parent then
+				sentryGUI.DisplayName.Text = "Sentry will be placed in " .. i .. "s"
+				sentryGUI.DisplayName.TextColor3 = Color3.fromRGB(255, 255, 255)
+				sentryGUI.DisplayName.RichText = false
+			end
+			task.wait(1)
+		end
+
+		if activeSentries[sentry] then
+			activeSentries[sentry].startTime = tick()
+		end
+
+		manageSentry(sentry, player, sentryGUI, sentryAttachment)
+	end)
+
+	local backpack = player:FindFirstChild("Backpack")
+	if backpack then
+		local sentryTool = backpack:FindFirstChild("All Seeing Sentry")
+		if sentryTool then
+			sentryTool:Destroy()
+		end
+	end
+
+	local character = player.Character
+	if character then
+		local equippedTool = character:FindFirstChild("All Seeing Sentry")
+		if equippedTool then
+			equippedTool:Destroy()
+		end
+	end
+
+
+end)
+
+Players.PlayerRemoving:Connect(function(player)
+	sentryDebounce[player] = nil
+	playerSentryDebounce[player] = nil
+	ragdollImmunity[player] = nil
+
+	for sentry, data in pairs(activeSentries) do
+		if data.owner == player then
+			if data.attachment then
+				data.attachment:Destroy()
+			end
+			sentry:Destroy()
+			activeSentries[sentry] = nil
+		end
+	end
+end)]]></ProtectedString>
+					<bool name="Disabled">false</bool>
+					<Content name="LinkedSource"><null></null></Content>
+					<token name="RunContext">0</token>
+					<string name="ScriptGuid">{05E294FD-995F-43FC-8B90-A7DF5A8324BF}</string>
+					<BinaryString name="AttributesSerialize"></BinaryString>
+					<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+					<bool name="DefinesCapabilities">false</bool>
+					<string name="Name">Sentry</string>
+					<int64 name="SourceAssetId">-1</int64>
+					<BinaryString name="Tags"></BinaryString>
+				</Properties>
+			</Item>
+			<Item class="Script" referent="RBX40D7E62236C74FAFA887CE82FB4C226B">
+				<Properties>
+					<ProtectedString name="Source"><![CDATA[local Players = game:GetService("Players")
+local Debris = game:GetService("Debris")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Packages = ReplicatedStorage:WaitForChild("Packages")
+local RagdollModule = require(ReplicatedStorage.Packages.Ragdoll)
+local Net = require(Packages.Net)
+
+local trapDebounce = {}
+local activeTraps = {}
+
+local TRAP_LIFETIME = 120
+
+local function getCharacterFromPart(part)
+	local character = part.Parent
+	if character and character:FindFirstChildOfClass("Humanoid") then
+		return character, character:FindFirstChildOfClass("Humanoid")
+	end
+	return nil, nil
+end
+
+Net:RemoteEvent("CakceTrap/Place").OnServerEvent:Connect(function(player)
+	if not player.Character then return end
+
+	if trapDebounce[player] and tick() - trapDebounce[player] < 2 then
+		return
+	end
+	trapDebounce[player] = tick()
+
+	local tool = player.Character:FindFirstChildWhichIsA("Tool")
+	if not tool or tool.Name ~= "Cake Trap" then return end
+
+	local handle = tool:FindFirstChild("Handle")
+	if not handle then return end
+
+	local humanoidRootPart = player.Character:FindFirstChild("HumanoidRootPart")
+	if not humanoidRootPart then return end
+
+	local trap = handle:Clone()
+	trap.Name = "PlacedTrap"
+	trap.Anchored = true
+	trap.CanCollide = false
+	tool:Destroy()
+
+	local forwardDirection = humanoidRootPart.CFrame.LookVector
+	local trapPosition = humanoidRootPart.Position + forwardDirection * 3
+
+	local raycastParams = RaycastParams.new()
+	raycastParams.FilterType = Enum.RaycastFilterType.Exclude
+	raycastParams.FilterDescendantsInstances = {player.Character, trap}
+
+	local raycast = workspace:Raycast(trapPosition + Vector3.new(0, 5, 0), Vector3.new(0, -100, 0), raycastParams)
+	local groundY = raycast and raycast.Position.Y or (trapPosition.Y - 5)
+
+	trapPosition = Vector3.new(trapPosition.X, groundY + trap.Size.Y/2, trapPosition.Z)
+	trap.CFrame = CFrame.new(trapPosition)
+	trap.Parent = workspace
+
+	Debris:AddItem(trap, TRAP_LIFETIME)
+
+	activeTraps[trap] = {
+		owner = player,
+		placed = tick()
+	}
+
+	local touchConnection
+	touchConnection = trap.Touched:Connect(function(hit)
+		local character, humanoid = getCharacterFromPart(hit)
+		if character and humanoid and character ~= player.Character then
+			local targetPlayer = Players:GetPlayerFromCharacter(character)
+			if targetPlayer then
+				local humanoidRootPart = character:FindFirstChild("HumanoidRootPart")
+				if humanoidRootPart then
+					local bodyVelocity = Instance.new("BodyVelocity")
+					bodyVelocity.MaxForce = Vector3.new(0, math.huge, 0)
+					bodyVelocity.Velocity = Vector3.new(0, 60, 0)
+					bodyVelocity.Parent = humanoidRootPart
+					Debris:AddItem(bodyVelocity, 0.3)
+					RagdollModule.TimedRagdoll(character, 5)
+				end
+				touchConnection:Disconnect()
+				activeTraps[trap] = nil
+				trap:Destroy()
+			end
+		end
+	end)
+
+	trap.AncestryChanged:Connect(function()
+		if not trap.Parent then
+			activeTraps[trap] = nil
+			if touchConnection then
+				touchConnection:Disconnect()
+			end
+		end
+	end)
+end)
+
+Players.PlayerRemoving:Connect(function(player)
+	trapDebounce[player] = nil
+	for trap, data in pairs(activeTraps) do
+		if data.owner == player then
+			if trap and trap.Parent then
+				trap:Destroy()
+			end
+			activeTraps[trap] = nil
+		end
+	end
+end)]]></ProtectedString>
+					<bool name="Disabled">false</bool>
+					<Content name="LinkedSource"><null></null></Content>
+					<token name="RunContext">0</token>
+					<string name="ScriptGuid">{58B54A94-49BD-4B44-AAC7-5CCC1CCF4E8B}</string>
+					<BinaryString name="AttributesSerialize"></BinaryString>
+					<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+					<bool name="DefinesCapabilities">false</bool>
+					<string name="Name">CakeTrap</string>
+					<int64 name="SourceAssetId">-1</int64>
+					<BinaryString name="Tags"></BinaryString>
+				</Properties>
+			</Item>
+			<Item class="Script" referent="RBX7AF35051B81E4C34BE93B7C091D9F6C4">
+				<Properties>
+					<ProtectedString name="Source"><![CDATA[local ServerScriptService = game:GetService("ServerScriptService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local DataManagment = require(ServerScriptService.Services.DataManagment)
+local ShopData = require(ReplicatedStorage.Datas.Shop)
+
+local function givePlayerTools(player, Data)
+	task.wait(0.1)
+
+	local starterPackItems = {}
+	local starterPackData = ShopData[3373926350]
+	if starterPackData and starterPackData.Rewards and starterPackData.Rewards.Items then
+		for _, itemName in pairs(starterPackData.Rewards.Items) do
+			starterPackItems[itemName] = true
+		end
+	end
+
+	local ownsStarterPack = Data.BoughtStarterPack or false
+	if not ownsStarterPack and Data.Items then
+		local hasAllStarterItems = true
+		for itemName, _ in pairs(starterPackItems) do
+			if not Data.Items[itemName] then
+				hasAllStarterItems = false
+				break
+			end
+		end
+		ownsStarterPack = hasAllStarterItems
+	end
+
+	if Data.Inventory then
+		for itemName, owned in pairs(Data.Inventory) do
+			if owned then
+				local tool = ReplicatedStorage.Items:FindFirstChild(itemName)
+				if tool then
+					tool:Clone().Parent = player.Backpack
+				end
+			end
+		end
+	end
+
+	if ownsStarterPack then
+		for itemName, _ in pairs(starterPackItems) do
+			if not (Data.Inventory and Data.Inventory[itemName]) then
+				local tool = ReplicatedStorage.Items:FindFirstChild(itemName)
+				if tool then
+					tool:Clone().Parent = player.Backpack
+				end
+			end
+		end
+	end
+end
+
+local function setupPlayerTools(player)
+	if not DataManagment.isDataReady(player) then
+		local success = DataManagment.waitForData(player, 30)
+		if not success then
+			warn("Failed to get data for player: " .. player.Name)
+			return
+		end
+	end
+
+	local Data = DataManagment.GetDataMan(player)
+	if not Data then return end
+
+	if player.Character then
+		givePlayerTools(player, Data)
+	end
+
+	player.CharacterAdded:Connect(function(character)
+		givePlayerTools(player, Data)
+	end)
+end
+
+for _, player in pairs(Players:GetPlayers()) do
+	setupPlayerTools(player)
+end
+
+Players.PlayerAdded:Connect(setupPlayerTools)
+]]></ProtectedString>
+					<bool name="Disabled">false</bool>
+					<Content name="LinkedSource"><null></null></Content>
+					<token name="RunContext">0</token>
+					<string name="ScriptGuid">{11662BC1-68A8-4E4E-A7B6-5C07181751A8}</string>
+					<BinaryString name="AttributesSerialize"></BinaryString>
+					<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+					<bool name="DefinesCapabilities">false</bool>
+					<string name="Name">Tools</string>
+					<int64 name="SourceAssetId">-1</int64>
+					<BinaryString name="Tags"></BinaryString>
+				</Properties>
+			</Item>
+		</Item>
+		<Item class="Folder" referent="RBX5D5A43E6FD0B4F71A4A1AEBF8DB0FB3A">
+			<Properties>
+				<BinaryString name="AttributesSerialize"></BinaryString>
+				<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+				<bool name="DefinesCapabilities">false</bool>
+				<string name="Name">Player</string>
+				<int64 name="SourceAssetId">-1</int64>
+				<BinaryString name="Tags"></BinaryString>
+			</Properties>
+			<Item class="Script" referent="RBXB978DB15762D456C9C47FC0C70A5FD83">
+				<Properties>
+					<ProtectedString name="Source"><![CDATA[local service = game:GetService("MarketplaceService")
+local ServerScriptService = game:GetService("ServerScriptService")
+local Configuration = require(ServerScriptService.Services.CmdrService.Configuration)
+local chatServiceRunner = ServerScriptService:WaitForChild("ChatServiceRunner", math.huge)
+local chatService = require(chatServiceRunner:WaitForChild("ChatService"))
+
+
+local tags = {
+	[0] = {TagText = "VIP", TagColor = Color3.fromRGB(255, 255, 0)},
+}
+
+chatService.SpeakerAdded:Connect(function(playerName)
+	local speaker = chatService:GetSpeaker(playerName)
+	local player = game.Players[playerName]
+	local users = Configuration.GetAuthorizedUsers()
+	warn(users)
+
+	speaker:SetExtraData("Tags",{tags[0]})
+	
+end)
+
+]]></ProtectedString>
+					<bool name="Disabled">false</bool>
+					<Content name="LinkedSource"><null></null></Content>
+					<token name="RunContext">0</token>
+					<string name="ScriptGuid">{2C6BDE79-9B4B-44C1-83A6-E6015A70ECB0}</string>
+					<BinaryString name="AttributesSerialize"></BinaryString>
+					<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+					<bool name="DefinesCapabilities">false</bool>
+					<string name="Name">ChatTags</string>
+					<int64 name="SourceAssetId">12221077338</int64>
+					<BinaryString name="Tags"></BinaryString>
+				</Properties>
+			</Item>
+			<Item class="Script" referent="RBX0F6404AD05714466987113E5BE9A9854">
+				<Properties>
+					<ProtectedString name="Source"><![CDATA[local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerScriptService = game:GetService("ServerScriptService")
+local Players = game:GetService("Players")
+local Packages = ReplicatedStorage:WaitForChild("Packages")
+local Data = ReplicatedStorage:WaitForChild("Datas")
+
+local DataManagment = require(ServerScriptService.Services.DataManagment)
+local Net = require(Packages.Net)
+local Synchronizer = require(Packages.Synchronizer)
+local ShopItems = require(ReplicatedStorage.Datas.ShopItems)
+
+local Remotefunction = Net:RemoteFunction("CoinsShopService/RequestBuy")
+local ToggleAutoBuyRemote = Net:RemoteFunction("CoinsShopService/ToggleAutoBuy")
+
+local SessionInventories = {}
+
+local PurchaseCooldown = {}
+local COOLDOWN_TIME = 1
+
+local function ProcessAutoBuy(player)
+	local Data = DataManagment.GetDataMan(player)
+	if not Data then
+		return
+	end
+
+	local autoBuySettings = Data.AutoBuySettings or {}
+
+	for itemName, isEnabled in pairs(autoBuySettings) do
+		if isEnabled then
+			local itemData = ShopItems[itemName]
+			if itemData then
+				local canBuy = true
+
+				if itemData.IsEnabled and type(itemData.IsEnabled) == "function" then
+					local success, isItemEnabled = pcall(itemData.IsEnabled)
+					if not success or not isItemEnabled then
+						canBuy = false
+					end
+				end
+
+				if canBuy and itemData.RebirthRequired then
+					local playerRebirths = Data.Rebirths or 0
+					if playerRebirths < itemData.RebirthRequired then
+						canBuy = false
+					end
+				end
+
+				if canBuy and (type(Data.Coins) ~= "number" or Data.Coins < itemData.Price) then
+					canBuy = false
+				end
+
+				local itemTool = ReplicatedStorage.Items:FindFirstChild(itemName)
+				if canBuy and not itemTool then
+					canBuy = false
+				end
+
+				if canBuy then
+					local currentQuantity = 0
+
+					for _, tool in pairs(player.Backpack:GetChildren()) do
+						if tool:IsA("Tool") and tool.Name == itemName then
+							currentQuantity = currentQuantity + 1
+						end
+					end
+
+					if player.Character then
+						for _, tool in pairs(player.Character:GetChildren()) do
+							if tool:IsA("Tool") and tool.Name == itemName then
+								currentQuantity = currentQuantity + 1
+							end
+						end
+					end
+
+					local maxQuantity = 1
+					if itemName == "Trap" then
+						maxQuantity = 5
+					end
+
+					if currentQuantity >= maxQuantity then
+						canBuy = false
+					end
+				end
+
+				if canBuy then
+					Data.Coins = Data.Coins - itemData.Price
+
+					local playerSync = Synchronizer:Get(player)
+					if playerSync then
+						playerSync:Set("Coins", Data.Coins)
+					end
+
+					if not SessionInventories[player.UserId] then
+						SessionInventories[player.UserId] = {}
+					end
+
+					table.insert(SessionInventories[player.UserId], itemName)
+
+					local ToolClone = itemTool:Clone()
+					ToolClone.Parent = player.Backpack
+
+					if itemName == "Trap" then
+						local currentCount = player:GetAttribute("TrapCount") or 0
+						currentCount = currentCount + 1
+						player:SetAttribute("TrapCount", currentCount)
+					end
+				end
+			end
+		end
+	end
+end
+
+local function RestoreInventory(player)
+	local sessionInventory = SessionInventories[player.UserId]
+	if not sessionInventory then
+		return
+	end
+
+	for _, itemName in sessionInventory do
+		local item = ReplicatedStorage.Items:FindFirstChild(itemName)
+		if item then
+			local ToolClone = item:Clone()
+			ToolClone.Parent = player.Backpack
+		end
+	end
+end
+
+ToggleAutoBuyRemote.OnServerInvoke = function(player, itemName, enabled)
+	local Data = DataManagment.GetDataMan(player)
+	if not Data then
+		return false, "Failed to load player data"
+	end
+
+	if type(itemName) ~= "string" or itemName == "" then
+		return false, "Invalid item specified"
+	end
+
+	local itemData = ShopItems[itemName]
+	if not itemData then
+		return false, "Item not found in shop"
+	end
+
+	if not Data.AutoBuySettings then
+		Data.AutoBuySettings = {}
+	end
+
+	if enabled == nil then
+		Data.AutoBuySettings[itemName] = not Data.AutoBuySettings[itemName]
+	else
+		Data.AutoBuySettings[itemName] = enabled
+	end
+
+	local playerSync = Synchronizer:Get(player)
+	if playerSync then
+		local autoBuyTable = playerSync:Get("AutoBuy")
+		if not autoBuyTable then
+			playerSync:Set("AutoBuy", {})
+		end
+		playerSync:Set("AutoBuy." .. itemName, Data.AutoBuySettings[itemName])
+	end
+
+	if Data.AutoBuySettings[itemName] then
+		ProcessAutoBuy(player)
+	end
+
+	return true, "Auto-buy setting updated"
+end
+
+Remotefunction.OnServerInvoke = function(player, itemName)
+	local now = tick()
+	local lastTime = PurchaseCooldown[player.UserId] or 0
+
+	if now - lastTime < COOLDOWN_TIME then
+		return false, "Hold on! You need to wait a bit before doing that again."
+	end
+
+	PurchaseCooldown[player.UserId] = now
+
+	local Data = DataManagment.GetDataMan(player)
+	if not Data then
+		return false, "Failed to load player data"
+	end
+
+	if type(itemName) ~= "string" or itemName == "" then
+		return false, "Invalid item specified"
+	end
+
+	local itemData = ShopItems[itemName]
+	if not itemData then
+		return false, "Item not found in shop"
+	end
+
+	if type(itemData.Price) ~= "number" or itemData.Price <= 0 then
+		return false, "Invalid item price"
+	end
+
+	if itemData.IsEnabled and type(itemData.IsEnabled) == "function" then
+		local success, isEnabled = pcall(itemData.IsEnabled)
+		if not success or not isEnabled then
+			return false, "Item is currently disabled"
+		end
+	end
+
+	if itemData.RebirthRequired then
+		local playerRebirths = Data.Rebirths or 0
+		if playerRebirths < itemData.RebirthRequired then
+			return false, "Rebirth " .. itemData.RebirthRequired .. " required"
+		end
+	end
+
+	if type(Data.Coins) ~= "number" or Data.Coins < itemData.Price then
+		return false, "Purchase failed! You don't have enough Coins!"
+	end
+
+	local itemTool = ReplicatedStorage.Items:FindFirstChild(itemName)
+	if not itemTool then
+		return false, "Item tool not found"
+	end
+
+	local currentQuantity = 0
+	for _, tool in pairs(player.Backpack:GetChildren()) do
+		if tool:IsA("Tool") and tool.Name == itemName then
+			currentQuantity = currentQuantity + 1
+		end
+	end
+
+	if player.Character then
+		for _, tool in pairs(player.Character:GetChildren()) do
+			if tool:IsA("Tool") and tool.Name == itemName then
+				currentQuantity = currentQuantity + 1
+			end
+		end
+	end
+
+	local maxQuantity = 1
+	if itemName == "Trap" then
+		maxQuantity = 5
+	end
+
+	if currentQuantity >= maxQuantity then
+		if maxQuantity == 1 then
+			return false, string.format("Purchase failed! You already own this item: %s.", itemName)
+		else
+			return false, "You already own the maximum amount of this item! (" .. maxQuantity .. " max)"
+		end
+	end
+
+	Data.Coins = Data.Coins - itemData.Price
+
+	local playerSync = Synchronizer:Get(player)
+	if playerSync then
+		playerSync:Set("Coins", Data.Coins)
+	end
+
+	if not SessionInventories[player.UserId] then
+		SessionInventories[player.UserId] = {}
+	end
+
+	table.insert(SessionInventories[player.UserId], itemName)
+
+	local ToolClone = itemTool:Clone()
+	if itemName == "Trap" then
+		local currentCount = player:GetAttribute("TrapCount") or 0
+		currentCount = currentCount + 1
+		player:SetAttribute("TrapCount", currentCount)
+	end
+
+	ToolClone.Parent = player.Backpack
+
+	return true, string.format("Purchase successful! You bought %s.", itemName)
+end
+
+Players.PlayerAdded:Connect(function(player)
+	SessionInventories[player.UserId] = {} 
+	task.spawn(function()
+		task.wait(5)
+
+		local Data = DataManagment.GetDataMan(player)
+		if Data and Data.AutoBuySettings then
+			local playerSync = Synchronizer:Get(player)
+			if playerSync then
+				local autoBuyTable = playerSync:Get("AutoBuy")
+				if not autoBuyTable then
+					playerSync:Set("AutoBuy", {})
+				end
+				for itemName, isEnabled in pairs(Data.AutoBuySettings) do
+					playerSync:Set("AutoBuy." .. itemName, isEnabled)
+				end
+			end
+		end
+
+		if not table.find(SessionInventories[player.UserId], "Tung Bat") then
+			table.insert(SessionInventories[player.UserId], "Tung Bat")
+			local Bat = ReplicatedStorage.Items["Tung Bat"]:Clone()
+			Bat.Parent = player.Backpack
+		end
+
+		RestoreInventory(player)
+
+		local backpack = player:WaitForChild("Backpack")
+		local tungBatTool = backpack:FindFirstChild("Tung Bat")
+		if not tungBatTool then
+			backpack.ChildAdded:Wait()
+			repeat
+				tungBatTool = backpack:FindFirstChild("Tung Bat")
+				task.wait()
+			until tungBatTool
+		end
+
+		ProcessAutoBuy(player)
+	end)
+
+	player.CharacterAdded:Connect(function()
+		task.wait(2)
+		RestoreInventory(player)
+	end)
+end)
+
+Players.PlayerRemoving:Connect(function(player)
+	SessionInventories[player.UserId] = nil 
+end)
+
+task.spawn(function()
+	for _, player in pairs(Players:GetPlayers()) do
+		if player and player.Parent then
+			local Data = DataManagment.GetDataMan(player)
+			if Data and Data.AutoBuySettings then
+				local playerSync = Synchronizer:Get(player)
+				if playerSync then
+					local autoBuyTable = playerSync:Get("AutoBuy")
+					if not autoBuyTable then
+						playerSync:Set("AutoBuy", {})
+					end
+					for itemName, isEnabled in pairs(Data.AutoBuySettings) do
+						playerSync:Set("AutoBuy." .. itemName, isEnabled)
+					end
+				end
+			end
+
+			ProcessAutoBuy(player)
+		end
+	end
+end)]]></ProtectedString>
+					<bool name="Disabled">false</bool>
+					<Content name="LinkedSource"><null></null></Content>
+					<token name="RunContext">0</token>
+					<string name="ScriptGuid">{BAF940D6-3CE4-422E-ADDD-11F10E3AF2A1}</string>
+					<BinaryString name="AttributesSerialize"></BinaryString>
+					<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+					<bool name="DefinesCapabilities">false</bool>
+					<string name="Name">CoinShop</string>
+					<int64 name="SourceAssetId">-1</int64>
+					<BinaryString name="Tags"></BinaryString>
+				</Properties>
+			</Item>
+		</Item>
+		<Item class="Folder" referent="RBX51C193E1432F46A282F0F159C1013B9C">
+			<Properties>
+				<BinaryString name="AttributesSerialize"></BinaryString>
+				<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+				<bool name="DefinesCapabilities">false</bool>
+				<string name="Name">Server</string>
+				<int64 name="SourceAssetId">-1</int64>
+				<BinaryString name="Tags"></BinaryString>
+			</Properties>
+			<Item class="Script" referent="RBX3A4BF60F48EA4F77862F23E26F5B8D20">
+				<Properties>
+					<ProtectedString name="Source"><![CDATA[local Players = game:GetService("Players")
+
+-- Tools that are allowed to have duplicates
+local ExcludedTools = {
+	["Trap"] = true,
+	["Cake Trap"] = true,
+}
+
+-- Function to check and remove duplicate tools
+local function RemoveDuplicateTools(player)
+	local backpack = player:FindFirstChild("Backpack")
+	if not backpack then return end
+
+	local toolNames = {}
+
+	for _, tool in ipairs(backpack:GetChildren()) do
+		if tool:IsA("Tool") then
+			if not ExcludedTools[tool.Name] then
+				if toolNames[tool.Name] then
+					-- Already exists, so remove this duplicate
+					tool:Destroy()
+				else
+					toolNames[tool.Name] = true
+				end
+			end
+		end
+	end
+end
+
+-- Check every 0.01s for each player
+task.spawn(function()
+	while true do
+		for _, player in ipairs(Players:GetPlayers()) do
+			RemoveDuplicateTools(player)
+		end
+		task.wait(0.01)
+	end
+end)
+]]></ProtectedString>
+					<bool name="Disabled">false</bool>
+					<Content name="LinkedSource"><null></null></Content>
+					<token name="RunContext">0</token>
+					<string name="ScriptGuid">{EC3A9CC1-F4DE-4ED5-94B0-54CC6E086642}</string>
+					<BinaryString name="AttributesSerialize"></BinaryString>
+					<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+					<bool name="DefinesCapabilities">false</bool>
+					<string name="Name">Anti-Duplicated</string>
+					<int64 name="SourceAssetId">-1</int64>
+					<BinaryString name="Tags"></BinaryString>
+				</Properties>
+			</Item>
+			<Item class="Script" referent="RBX3C546333AB1D44AD905101187A65527B">
+				<Properties>
+					<ProtectedString name="Source"><![CDATA[local Services = game:GetService("ServerScriptService").Services
+
+local ServicesList = {
+	Road = Services.RoadAnimalService,
+	LikeService = Services.LikeService,
+	EventService = Services.EventService,
+	SoftShutdownService = Services.SoftShutdownService,
+	
+	require(Services.AdminPanelService)
+}
+
+local Module = require(ServicesList.Road)
+local RoadAnimalService = Module.new()
+RoadAnimalService:Start()
+_G.RoadAnimalService = RoadAnimalService
+
+local LikeService = require(ServicesList.LikeService)
+LikeService:Start()
+
+local EventService = require(ServicesList.EventService)
+_G.EventService = EventService.new()
+
+local SoftShutdownServiceModule = require(ServicesList.SoftShutdownService)
+local SoftShutdownService = SoftShutdownServiceModule.new()
+SoftShutdownService:Start()]]></ProtectedString>
+					<bool name="Disabled">false</bool>
+					<Content name="LinkedSource"><null></null></Content>
+					<token name="RunContext">0</token>
+					<string name="ScriptGuid">{A70EA5CA-4201-4F5C-A337-0DFF1DEC51AB}</string>
+					<BinaryString name="AttributesSerialize"></BinaryString>
+					<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+					<bool name="DefinesCapabilities">false</bool>
+					<string name="Name">ServicesManager</string>
+					<int64 name="SourceAssetId">-1</int64>
+					<BinaryString name="Tags"></BinaryString>
+				</Properties>
+			</Item>
+		</Item>
+	</Item>
+</roblox>
